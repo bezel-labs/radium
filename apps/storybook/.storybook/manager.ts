@@ -156,15 +156,10 @@ addons.register("radium/ui-control", (api) => {
   // receiver injects it (see preview.tsx). This mirrors the context bridge above
   // — the manager is the only window the parent can post to directly.
   //
-  // Trusted parent origins = crystal's `DEFAULT_PARENT_ORIGINS` plus any the
-  // embedding app declares via the `allowedOrigins` query param (comma-separated,
-  // http(s) only). This keeps this open-source Storybook free of consumer-specific
-  // hosts: an embedder (e.g. a local dev server on http://localhost:4200) passes
-  // its own origin instead of us hardcoding it.
-  const extraOrigins = (query.get("allowedOrigins") ?? "")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter((origin) => /^https?:\/\/[^\s,]+$/.test(origin))
+  // Only crystal's `DEFAULT_PARENT_ORIGINS` (bezel.new) are trusted by default. Set
+  // STORYBOOK_ALLOWED_ORIGINS (comma-separated) at build time to trust more,
+  // e.g. a local dev server.
+  const extraOrigins = (process.env.STORYBOOK_ALLOWED_ORIGINS ?? "").split(",").filter(Boolean)
 
   createLivePreviewRelay({
     allowedOrigins: [...DEFAULT_PARENT_ORIGINS, ...extraOrigins],

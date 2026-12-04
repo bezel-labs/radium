@@ -5,6 +5,7 @@
     "build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "env": ["STORYBOOK_ALLOWED_ORIGINS"],
       "outputs": ["dist/**"]
     },
     "lint": {

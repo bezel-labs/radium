@@ -25,5 +25,10 @@ The Storybook manager and preview ([`.storybook/manager.ts`](.storybook/manager.
 page can drive the manager chrome (nav/toolbar/panel/theme) via URL query params or `postMessage`,
 and push live CSS/theme context into the preview using
 [`@bezel-labs/crystal`](https://www.npmjs.com/package/@bezel-labs/crystal). The
-set of parent origins allowed to push CSS defaults to that package's `DEFAULT_PARENT_ORIGINS`; pass
-`allowedOrigins` to `createLivePreviewRelay` in `manager.ts` to override it for your own host.
+set of parent origins allowed to push CSS defaults to that package's `DEFAULT_PARENT_ORIGINS`. To
+trust your own host as well, set `STORYBOOK_ALLOWED_ORIGINS` (comma-separated origins) when running or
+building, for example in an untracked `apps/storybook/.env.local`:
+
+```bash
+STORYBOOK_ALLOWED_ORIGINS=http://localhost:3000
+```
