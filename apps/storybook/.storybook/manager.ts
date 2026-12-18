@@ -1,6 +1,9 @@
-import { addons, type API } from "storybook/manager-api"
+import { addons, types, useGlobals, type API } from "storybook/manager-api"
+import { createElement, useSyncExternalStore, type ChangeEvent } from "react"
+import { createThemeSelector } from "@bezel-labs/loupe"
+import { CONTEXTS } from "@radium/ui/styles/contexts"
 import { themes, type ThemeVars } from "storybook/theming"
-import { createLivePreviewRelay, DEFAULT_PARENT_ORIGINS } from "@bezel-labs/crystal"
+import { createLivePreviewRelay, DEFAULT_PARENT_ORIGINS, isOriginAllowed } from "@bezel-labs/crystal"
 
 /**
  * Lets a parent app that embeds this Storybook in an iframe control the
@@ -108,7 +111,21 @@ function isUiControlMessage(value: unknown): value is UiControlMessage {
   )
 }
 
+const selector = createThemeSelector(CONTEXTS)
+
+function ThemeTool() {
+  const [globals] = useGlobals()
+  const { themes: options } = useSyncExternalStore(selector.subscribe, selector.getSnapshot)
+  return createElement("select", {
+    "aria-label": "Theme",
+    value: globals.context ?? "default",
+    onChange: (event: ChangeEvent<HTMLSelectElement>) => selector.select(event.target.value),
+    style: { background: "transparent", color: "inherit", border: 0, font: "inherit" },
+  }, options.map(({ id, label }) => createElement("option", { key: id, value: id }, label)))
+}
+
 addons.register("radium/ui-control", (api) => {
+  addons.add("radium/theme", { type: types.TOOL, title: "Theme", render: ThemeTool })
   // 1) Initial visibility from this iframe's own URL query params.
   const query = new URLSearchParams(window.location.search)
   const boolParam = (key: string): boolean | undefined => {
@@ -138,39 +155,18 @@ addons.register("radium/ui-control", (api) => {
     applyTarget(api, event.data)
   })
 
-  // 3) Context (theme) bridge: the host/parent app drives the active context.
-  // This must live in the manager (the top window the parent posts to) —
-  // updating the `context` global here propagates to the nested preview iframe and
-  // re-runs its decorator. Handled inline so the manager bundle needs no extra deps.
-  window.addEventListener("message", (event: MessageEvent) => {
-    const data = event.data as { type?: string; context?: unknown } | null | undefined
-    if (!data || data.type !== "radium-context:set") return
-    const context = data.context
-    // The value becomes a CSS class in the preview, so allow only identifier-safe names.
-    if (typeof context !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(context)) return
-    api.updateGlobals({ context })
-  })
-
-  // 4) Live CSS bridge: the parent posts validated CSS here (the top window it
-  // can reach); relay it one hop down into the nested preview iframe, where a
-  // receiver injects it (see preview.tsx). This mirrors the context bridge above
-  // — the manager is the only window the parent can post to directly.
-  //
-  // Only crystal's `DEFAULT_PARENT_ORIGINS` (bezel.new) are trusted by default. Set
-  // STORYBOOK_ALLOWED_ORIGINS (comma-separated) at build time to trust more,
-  // e.g. a local dev server.
+  // The manager owns the selection and propagates it to the nested preview.
   const extraOrigins = (process.env.STORYBOOK_ALLOWED_ORIGINS ?? "").split(",").filter(Boolean)
+  const allowedOrigins = [...DEFAULT_PARENT_ORIGINS, ...extraOrigins]
+  if (window.location.hostname === "localhost") allowedOrigins.push("http://localhost:4207")
+  selector.subscribe(({ selected }) => api.updateGlobals({ context: selected }))
+  selector.connect((origin) => isOriginAllowed(origin, allowedOrigins))
 
   createLivePreviewRelay({
-    allowedOrigins: [...DEFAULT_PARENT_ORIGINS, ...extraOrigins],
+    allowedOrigins,
     getTargetWindow: () =>
       (document.getElementById("storybook-preview-iframe") as HTMLIFrameElement | null)
         ?.contentWindow,
     targetOrigin: window.location.origin,
   })
-
-  // Announce readiness so the parent can send the current context without racing startup.
-  if (window.parent && window.parent !== window) {
-    window.parent.postMessage({ type: "radium-context:ready" }, "*")
-  }
 })
