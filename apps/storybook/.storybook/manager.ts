@@ -1,5 +1,5 @@
-import { addons, types, useGlobals, type API } from "storybook/manager-api"
-import { createElement, useSyncExternalStore, type ChangeEvent } from "react"
+import { addons, types, useAddonState, useGlobals, type API } from "storybook/manager-api"
+import { createElement, type ChangeEvent } from "react"
 import { CONTEXTS } from "@radium/ui/styles/contexts"
 import { themes, type ThemeVars } from "storybook/theming"
 import { createLivePreviewRelay, DEFAULT_PARENT_ORIGINS, isOriginAllowed } from "@bezel-labs/crystal"
@@ -111,16 +111,12 @@ function isUiControlMessage(value: unknown): value is UiControlMessage {
 }
 
 type Theme = { id: string; label: string }
-let themesList: Theme[] = CONTEXTS.map((id) => ({ id, label: id }))
-const listeners = new Set<() => void>()
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => { listeners.delete(listener) }
-}
+const THEME_TOOL = "radium/theme"
+const bundledThemes: Theme[] = CONTEXTS.map((id) => ({ id, label: id }))
 
 function ThemeTool() {
   const [globals, updateGlobals] = useGlobals()
-  const options = useSyncExternalStore(subscribe, () => themesList)
+  const [options] = useAddonState(THEME_TOOL, bundledThemes)
   return createElement("select", {
     "aria-label": "Theme",
     value: globals.context ?? "default",
@@ -130,7 +126,7 @@ function ThemeTool() {
 }
 
 addons.register("radium/ui-control", (api) => {
-  addons.add("radium/theme", { type: types.TOOL, title: "Theme", render: ThemeTool })
+  addons.add(THEME_TOOL, { type: types.TOOL, title: "Theme", render: ThemeTool })
   // 1) Initial visibility from this iframe's own URL query params.
   const query = new URLSearchParams(window.location.search)
   const boolParam = (key: string): boolean | undefined => {
@@ -174,8 +170,7 @@ addons.register("radium/ui-control", (api) => {
     if (Array.isArray(data.themes) && data.themes.every((theme) =>
       typeof theme?.id === "string" && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(theme.id) && typeof theme.label === "string"
     )) {
-      themesList = data.themes
-      listeners.forEach((notify) => notify())
+      void api.setAddonState(THEME_TOOL, data.themes)
     }
     api.updateGlobals({ context })
   })
