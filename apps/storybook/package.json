@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@bezel-labs/crystal": "^1.0.1",
-    "@bezel-labs/loupe": "^0.1.0",
+    "@bezel-labs/loupe": "git+https://github.com/bezel-labs/loupe.git#b0e41afe7442df1e7fda1cdb49b066a9c0e3a8ae",
     "@radium/ui": "*",
     "lucide-react": "^1.16.0",
     "react": "^19.2.6",
