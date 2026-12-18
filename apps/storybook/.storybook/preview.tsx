@@ -29,11 +29,14 @@ const CURRENT_CONTEXT = resolveInitialContext({ contexts: [...CONTEXTS] })
 // it updates the `context` global, which propagates here and re-runs the
 // decorator below. The decorator stays the single source of truth.
 
+let previousContext: string = CURRENT_CONTEXT
 function applyThemeClass(wrapperClass: string) {
-  document.documentElement.classList.remove(...CONTEXTS)
+  if (!/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(wrapperClass)) return
+  document.documentElement.classList.remove(...CONTEXTS, previousContext)
   document.documentElement.classList.add(wrapperClass)
-  document.body.classList.remove(...CONTEXTS)
+  document.body.classList.remove(...CONTEXTS, previousContext)
   document.body.classList.add(wrapperClass)
+  previousContext = wrapperClass
 }
 
 const preview: Preview = {

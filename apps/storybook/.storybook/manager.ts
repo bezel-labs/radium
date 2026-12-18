@@ -1,6 +1,8 @@
-import { addons, type API } from "storybook/manager-api"
+import { addons, types, useGlobals, type API } from "storybook/manager-api"
+import { createElement, useSyncExternalStore, type ChangeEvent } from "react"
+import { CONTEXTS } from "@radium/ui/styles/contexts"
 import { themes, type ThemeVars } from "storybook/theming"
-import { createLivePreviewRelay, DEFAULT_PARENT_ORIGINS } from "@bezel-labs/crystal"
+import { createLivePreviewRelay, DEFAULT_PARENT_ORIGINS, isOriginAllowed } from "@bezel-labs/crystal"
 
 /**
  * Lets a parent app that embeds this Storybook in an iframe control the
@@ -108,7 +110,27 @@ function isUiControlMessage(value: unknown): value is UiControlMessage {
   )
 }
 
+type Theme = { id: string; label: string }
+let themesList: Theme[] = CONTEXTS.map((id) => ({ id, label: id }))
+const listeners = new Set<() => void>()
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+function ThemeTool() {
+  const [globals, updateGlobals] = useGlobals()
+  const options = useSyncExternalStore(subscribe, () => themesList)
+  return createElement("select", {
+    "aria-label": "Theme",
+    value: globals.context ?? "default",
+    onChange: (event: ChangeEvent<HTMLSelectElement>) => updateGlobals({ context: event.target.value }),
+    style: { background: "transparent", color: "inherit", border: 0, font: "inherit" },
+  }, options.map(({ id, label }) => createElement("option", { key: id, value: id }, label)))
+}
+
 addons.register("radium/ui-control", (api) => {
+  addons.add("radium/theme", { type: types.TOOL, title: "Theme", render: ThemeTool })
   // 1) Initial visibility from this iframe's own URL query params.
   const query = new URLSearchParams(window.location.search)
   const boolParam = (key: string): boolean | undefined => {
@@ -143,11 +165,18 @@ addons.register("radium/ui-control", (api) => {
   // updating the `context` global here propagates to the nested preview iframe and
   // re-runs its decorator. Handled inline so the manager bundle needs no extra deps.
   window.addEventListener("message", (event: MessageEvent) => {
-    const data = event.data as { type?: string; context?: unknown } | null | undefined
+    if (event.source !== window.parent || !isOriginAllowed(event.origin, allowedOrigins)) return
+    const data = event.data as { type?: string; context?: unknown; themes?: Theme[] } | null | undefined
     if (!data || data.type !== "radium-context:set") return
     const context = data.context
     // The value becomes a CSS class in the preview, so allow only identifier-safe names.
     if (typeof context !== "string" || !/^[a-zA-Z][a-zA-Z0-9_-]*$/.test(context)) return
+    if (Array.isArray(data.themes) && data.themes.every((theme) =>
+      typeof theme?.id === "string" && /^[a-zA-Z][a-zA-Z0-9_-]*$/.test(theme.id) && typeof theme.label === "string"
+    )) {
+      themesList = data.themes
+      listeners.forEach((notify) => notify())
+    }
     api.updateGlobals({ context })
   })
 
@@ -161,8 +190,10 @@ addons.register("radium/ui-control", (api) => {
   // e.g. a local dev server.
   const extraOrigins = (process.env.STORYBOOK_ALLOWED_ORIGINS ?? "").split(",").filter(Boolean)
 
+  const allowedOrigins = [...DEFAULT_PARENT_ORIGINS, ...extraOrigins]
+  if (window.location.hostname === "localhost") allowedOrigins.push("http://localhost:4207")
   createLivePreviewRelay({
-    allowedOrigins: [...DEFAULT_PARENT_ORIGINS, ...extraOrigins],
+    allowedOrigins,
     getTargetWindow: () =>
       (document.getElementById("storybook-preview-iframe") as HTMLIFrameElement | null)
         ?.contentWindow,
